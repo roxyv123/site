@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>XentraLig ULTIMATE</title>
+<style>
+body{font-family:Arial;background:#0e0e0e;color:white;padding:20px}
+.box{background:#1a1a1a;padding:15px;margin-bottom:20px;border-radius:10px}
+input,select,button{padding:6px;margin:4px}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #444;padding:6px;text-align:center}
+button{background:#00ffd5;border:none;cursor:pointer}
+h1,h2,h3{color:#00ffd5}
+.hidden{display:none}
+#resetAllBtn{position:fixed;top:20px;right:20px;padding:10px;background:#ff5555;color:white;border:none;border-radius:5px;cursor:pointer;}
+.deletePlayerBtn{background:#ff5555;color:white;border:none;border-radius:3px;padding:2px 5px;cursor:pointer;}
+</style>
+</head>
+<body>
+<h1>🏆 XentraLig ULTIMATE</h1>
+
+<button id="resetAllBtn" class="hidden">Her Şeyi Sıfırla</button>
+
+<div class="box" id="loginBox">
+<h2>Giriş / Üye Ol</h2>
+<input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Şifre">
+<button onclick="login()">Giriş</button>
+<button onclick="signup()">Üye Ol</button>
+</div>
+
+<div class="box hidden" id="mainBox">
+
+<div class="box adminOnly">
+<h2>Sezon</h2>
+<input id="seasonName" placeholder="Sezon adı">
+<button onclick="createSeason()">Oluştur</button>
+<select id="seasonSelect" onchange="loadAll()"></select>
+</div>
+
+<div class="box adminOnly">
+<h2>Takım Ekle</h2>
+<input id="teamName" placeholder="Takım adı">
+<button onclick="addTeam()">Ekle</button>
+</div>
+
+<div class="box adminOnly">
+<h2>Takım Sil</h2>
+<select id="deleteTeamSelect"></select>
+<button onclick="deleteTeam()">Sil</button>
+</div>
+
+<div class="box adminOnly">
+<h2>Oyuncu Ekle</h2>
+<select id="playerTeam"></select>
+<input id="playerName" placeholder="Oyuncu adı">
+<button onclick="addPlayer()">Ekle</button>
+</div>
+
+<div class="box adminOnly">
+<h2>Oyuncu İstatistik Düzenle</h2>
+<select id="editPlayer"></select>
+Gol <input id="eg" type="number" value="0">
+Asist <input id="ea" type="number" value="0">
+Kurtarış <input id="ek" type="number" value="0">
+Sarı <input id="ey" type="number" value="0">
+Kırmızı <input id="er" type="number" value="0">
+Sakat <input id="ei" type="number" value="0">
+<button onclick="saveStats()">Kaydet</button>
+</div>
+
+<div class="box adminOnly">
+<h2>Otomatik Fikstür</h2>
+<button onclick="genFixture()">Oluştur</button>
+<div id="fixture"></div>
+</div>
+
+<div class="box adminOnly">
+<h2>Maç Sonucu</h2>
+<select id="home"></select>
+<input id="hg" type="number" value="0" onchange="renderSlots()"> -
+<input id="ag" type="number" value="0" onchange="renderSlots()">
+<select id="away"></select>
+<div id="goalSlots"></div>
+<button onclick="saveMatch()">Kaydet</button>
+</div>
+
+<!-- Transfermarkt tablosu herkese açık -->
+<div class="box">
+<h2>Transfermarkt</h2>
+<table>
+<thead><tr><th>Oyuncu</th><th>Takım</th><th>Ücret</th></tr></thead>
+<tbody id="transferList"></tbody>
+</table>
+</div>
+
+<!-- Transfer butonu sadece admin -->
+<div class="box adminOnly">
+<select id="trPlayer"></select>
+<select id="trTeam"></select>
+<input id="trPrice" placeholder="Ücret">
+<button onclick="transfer()">Transfer</button>
+</div>
+
+<div class="box">
+<h2>Puan Durumu</h2>
+<table>
+<thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>P</th></tr></thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+
+<div class="box">
+<h2>Krallıklar</h2>
+<table>
+<thead><tr><th>Oyuncu</th><th>Takım</th><th>Gol</th><th>Asist</th><th>Kurtarış</th><th>Sarı</th><th>Kırmızı</th><th>Sakat</th><th>Sil</th></tr></thead>
+<tbody id="leaders"></tbody>
+</table>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, query, where, deleteDoc } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-auth.js";
+
+const firebaseConfig = { apiKey:"AIzaSyAubICRXgCuMxQSa6Kr2MhijQG1JTuvX_8", authDomain:"xentralig.firebaseapp.com", projectId:"xentralig" };
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+const ADMIN = ["cinarktlprlr35@gmail.com"];
+let isAdmin=false;
+let season="";
+let teams=[], players=[], tableData={}, transfers=[];
+
+// Üyelik
+window.signup = ()=>createUserWithEmailAndPassword(auth,email.value,password.value).then(()=>alert("Üye olundu!")).catch(e=>alert(e.message));
+window.login = ()=>signInWithEmailAndPassword(auth,email.value,password.value).catch(e=>alert(e.message));
+
+onAuthStateChanged(auth,u=>{
+    if(!u) return;
+    isAdmin = ADMIN.includes(u.email);
+    loginBox.classList.add('hidden'); mainBox.classList.remove('hidden');
+    document.querySelectorAll('.adminOnly').forEach(x=>x.classList.toggle('hidden',!isAdmin));
+    if(isAdmin) resetAllBtn.classList.remove('hidden');
+    else resetAllBtn.classList.add('hidden');
+    loadSeasons();
+});
+
+// Sezon oluştur
+window.createSeason = async()=>{
+    const docRef = await addDoc(collection(db,'seasons'),{name:seasonName.value});
+    season=docRef.id; seasonName.value="";
+    loadSeasons();
+};
+
+// Sezonları yükle
+async function loadSeasons(){
+    const s = await getDocs(collection(db,'seasons'));
+    seasonSelect.innerHTML="";
+    s.forEach(d=>seasonSelect.innerHTML+=`<option value="${d.id}">${d.data().name}</option>`);
+    season=seasonSelect.value;
+    loadAll();
+}
+
+// Takım ekle
+window.addTeam=async()=>{
+    await addDoc(collection(db,'teams'),{name:teamName.value,season,O:0,G:0,B:0,M:0,P:0});
+    teamName.value=""; loadAll();
+};
+
+// Takım sil
+window.deleteTeam=async()=>{
+    if(!isAdmin){ alert("Bunu sadece admin yapabilir!"); return; }
+    const teamName = deleteTeamSelect.value;
+    if(!teamName) return alert("Takım seç!");
+    if(!confirm(teamName+" ve tüm oyuncuları silinsin mi?")) return;
+    const pDocs = await getDocs(query(collection(db,'players'),where('team','==',teamName),where('season','==',season)));
+    for(const p of pDocs.docs) await deleteDoc(doc(db,'players',p.id));
+    const tDocs = await getDocs(query(collection(db,'teams'),where('name','==',teamName),where('season','==',season)));
+    for(const t of tDocs.docs) await deleteDoc(doc(db,'teams',t.id));
+    delete tableData[teamName];
+    loadAll();
+};
+
+// Oyuncu ekle
+window.addPlayer=async()=>{await addDoc(collection(db,'players'),{name:playerName.value,team:playerTeam.value,season,g:0,a:0,k:0,y:0,r:0,inj:0});playerName.value=""; loadAll();};
+
+// Oyuncu istatistik kaydet
+window.saveStats=async()=>{await updateDoc(doc(db,'players',editPlayer.value),{g:+eg.value,a:+ea.value,k:+ek.value,y:+ey.value,r:+er.value,inj:+ei.value}); loadAll();};
+
+// Oyuncu sil
+window.deletePlayer=async function(id){
+    if(!isAdmin){ alert("Bunu sadece admin yapabilir!"); return; }
+    if(!confirm("Bu oyuncuyu silmek istediğine emin misin?")) return;
+    await deleteDoc(doc(db,'players',id));
+    loadAll();
+}
+
+// Fikstür oluştur
+window.genFixture=async()=>{
+    fixture.innerHTML="";
+    // Tüm oyuncu ve puanları sıfırla
+    const ps = await getDocs(query(collection(db,'players'),where('season','==',season)));
+    for(const p of ps.docs) await updateDoc(doc(db,'players',p.id),{g:0,a:0,k:0,y:0,r:0,inj:0});
+    for(const t of teams){
+        const tDoc = await getDocs(query(collection(db,'teams'),where('name','==',t.name),where('season','==',season)));
+        await updateDoc(doc(db,'teams',tDoc.docs[0].id),{O:0,G:0,B:0,M:0,P:0});
+        tableData[t.name]={O:0,G:0,B:0,M:0,P:0};
+    }
+
+    // Round-robin
+    let roundTeams = teams.map(t=>t.name);
+    if(roundTeams.length%2!==0) roundTeams.push("Bay");
+    const totalRounds = roundTeams.length-1;
+    const half = roundTeams.length/2;
+
+    for(let round=0;round<totalRounds;round++){
+        fixture.innerHTML+=`<h3>${round+1}. Hafta</h3>`;
+        for(let i=0;i<half;i++){
+            const home = roundTeams[i], away=roundTeams[roundTeams.length-1-i];
+            if(home!=="Bay"&&away!=="Bay"){
+                await addDoc(collection(db,'fixtures'),{home,away,week:round+1,season});
+                fixture.innerHTML+=`${home} - ${away}<br>`;
+            }
+        }
+        roundTeams.splice(1,0,roundTeams.pop());
+    }
+    render();
+};
+
+// Gol slotları
+window.renderSlots=()=>{goalSlots.innerHTML=""; const total=+hg.value + +ag.value; for(let i=0;i<total;i++)goalSlots.innerHTML+=`Gol <select class='g'>${players.map(p=>`<option value='${p.id}'>${p.name} (${p.team})</option>`).join('')}</select> Asist <select class='a'>${players.map(p=>`<option value='${p.id}'>${p.name} (${p.team})</option>`).join('')}</select><br>`;};
+
+// Maç kaydet
+window.saveMatch=async()=>{
+    const h=home.value, a=away.value, hgx=+hg.value, agx=+ag.value;
+    const ht=tableData[h], at=tableData[a];
+    ht.O++; at.O++;
+    if(hgx>agx){ht.G++; at.M++; ht.P+=3;}
+    else if(agx>hgx){at.G++; ht.M++; at.P+=3;}
+    else{ht.B++; at.B++; ht.P++; at.P++;}
+
+    const hDoc = (await getDocs(query(collection(db,'teams'),where('name','==',h),where('season','==',season)))).docs[0];
+    const aDoc = (await getDocs(query(collection(db,'teams'),where('name','==',a),where('season','==',season)))).docs[0];
+    await updateDoc(doc(db,'teams',hDoc.id),ht); await updateDoc(doc(db,'teams',aDoc.id),at);
+
+    for(const x of document.querySelectorAll('.g')){ const p=players.find(z=>z.id===x.value); await updateDoc(doc(db,'players',p.id),{g:p.g+1}); }
+    for(const x of document.querySelectorAll('.a')){ const p=players.find(z=>z.id===x.value); await updateDoc(doc(db,'players',p.id),{a:p.a+1}); }
+
+    await addDoc(collection(db,'matches'),{home:h,away:a,hg:hgx,ag:agx,season});
+    render();
+};
+
+// Transfer
+window.transfer=async()=>{
+    if(!isAdmin){ alert("Bunu sadece admin yapabilir!"); return; }
+    await addDoc(collection(db,'transfers'),{player:trPlayer.value,team:trTeam.value,price:trPrice.value,season});
+    await updateDoc(doc(db,'players',trPlayer.value),{team:trTeam.value});
+    loadAll();
+};
+
+// Tüm verileri yükle
+async function loadAll(){
+    teams=[]; players=[]; tableData={}; transfers=[];
+    const ts=await getDocs(query(collection(db,'teams'),where('season','==',season)));
+    ts.forEach(d=>{const data=d.data(); teams.push({name:data.name,id:d.id}); tableData[data.name]={O:data.O,G:data.G,B:data.B,M:data.M,P:data.P};});
+    const ps=await getDocs(query(collection(db,'players'),where('season','==',season)));
+    ps.forEach(d=>players.push({id:d.id,...d.data()}));
+    const tr=await getDocs(query(collection(db,'transfers'),where('season','==',season)));
+    tr.forEach(d=>transfers.push(d.data()));
+    render();
+}
+
+// Render
+function render(){
+    playerTeam.innerHTML = deleteTeamSelect.innerHTML = home.innerHTML = away.innerHTML = trTeam.innerHTML = teams.map(t=>`<option>${t.name}</option>`).join('');
+    trPlayer.innerHTML = editPlayer.innerHTML = players.map(p=>`<option value='${p.id}'>${p.name} (${p.team})</option>`).join('');
+    table.innerHTML = Object.entries(tableData).sort((a,b)=>b[1].P-a[1].P).map(([t,s],i)=>`<tr><td>${i+1}</td><td>${t}</td><td>${s.O}</td><td>${s.G}</td><td>${s.B}</td><td>${s.M}</td><td>${s.P}</td></tr>`).join('');
+    leaders.innerHTML = players.sort((a,b)=>b.g-a.g).map(p=>`<tr><td>${p.name}</td><td>${p.team}</td><td>${p.g}</td><td>${p.a}</td><td>${p.k}</td><td>${p.y}</td><td>${p.r}</td><td>${p.inj}</td><td><button class='deletePlayerBtn' onclick="deletePlayer('${p.id}')">-</button></td></tr>`).join('');
+    transferList.innerHTML = transfers.map(t=>`<tr><td>${t.player}</td><td>${t.team}</td><td>${t.price}</td></tr>`).join('');
+}
+
+// Reset All
+document.getElementById("resetAllBtn").addEventListener("click",async()=>{
+    if(!isAdmin){ alert("Bunu sadece admin yapabilir!"); return; }
+    if(!confirm("Tüm fikstür, puan durumu ve oyuncu istatistikleri sıfırlansın mı?")) return;
+    const ps = await getDocs(query(collection(db,'players'),where('season','==',season)));
+    for(const p of ps.docs) await updateDoc(doc(db,'players',p.id),{g:0,a:0,k:0,y:0,r:0,inj:0});
+    const ts = await getDocs(query(collection(db,'teams'),where('season','==',season)));
+    for(const t of ts.docs) await updateDoc(doc(db,'teams',t.id),{O:0,G:0,B:0,M:0,P:0});
+    const fs = await getDocs(query(collection(db,'fixtures'),where('season','==',season)));
+    for(const f of fs.docs) await deleteDoc(doc(db,'fixtures',f.id));
+    loadAll(); fixture.innerHTML="";
+});
+</script>
+</body>
+</html>
